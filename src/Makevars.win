@@ -1,0 +1,24 @@
+# R on Windows links with Rtools' gcc, so build the Rust library for the
+# GNU target rather than rustup's default MSVC one, and compile the C of
+# libzstd (zstd-sys) with that gcc too. The system libraries are those
+# Rust's standard library needs on Windows.
+TARGET = x86_64-pc-windows-gnu
+LIBDIR = rust/target/$(TARGET)/release
+PKG_LIBS = -L$(LIBDIR) -ldatakit -lws2_32 -ladvapi32 -luserenv -lbcrypt -lntdll
+
+all: cleanup
+
+$(SHLIB): rustlib
+
+# As in Makevars: build from vendor.tar.xz when the source package has it.
+rustlib:
+	if [ -f rust/vendor.tar.xz ] && [ ! -d rust/vendor ]; then cd rust && $(TAR) -xJf vendor.tar.xz; fi
+	cd rust && if [ -d vendor ]; then set -- --offline --config 'source.crates-io.replace-with="vendored-sources"' --config 'source.vendored-sources.directory="vendor"'; fi; CC_x86_64_pc_windows_gnu=gcc AR_x86_64_pc_windows_gnu=ar cargo build --release --lib --target $(TARGET) --target-dir target "$$@"
+
+cleanup: $(SHLIB)
+	rm -rf rust/target rust/vendor
+
+.PHONY: rustlib cleanup
+
+clean:
+	rm -rf $(SHLIB) $(OBJECTS) rust/target rust/vendor

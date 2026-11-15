@@ -9,7 +9,10 @@ Description: Data preparation in R. d[i, name, by = g] := value makes or
     NAs, without haven or dtaparser loaded: their class puts datakit's
     rules first and haven's class second, so integer codes become
     doubles when they must hold .a to .z or a fraction, and haven's
-    functions still read the columns.
+    functions still read the columns. read_parquet() reads Parquet files
+    through arrow-rs, the Apache Arrow project's Rust implementation,
+    keeping the labels, letters, factor levels and time zones that
+    datakit's files carry.
 License: GPL-3
 URL: https://github.com/jbearak/datakit
 BugReports: https://github.com/jbearak/datakit/issues
@@ -18,15 +21,19 @@ Imports:
     rlang,
     stats,
     tibble,
+    tidyselect,
+    utils,
     vctrs
 Suggests:
     bit64,
     dplyr (>= 1.1.0),
     haven,
+    jsonlite,
     RcppTOML,
     survey,
     testthat (>= 3.0.0),
     tidyr
+SystemRequirements: Cargo (Rust's package manager), rustc (>= 1.88)
 Encoding: UTF-8
 Config/testthat/edition: 3
 Config/roxygen2/version: 8.1.1

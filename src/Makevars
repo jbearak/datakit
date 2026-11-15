@@ -1,0 +1,26 @@
+LIBDIR = rust/target/release
+PKG_LIBS = -L$(LIBDIR) -ldatakit
+
+all: cleanup
+
+$(SHLIB): rustlib
+
+# A source package carries the crates.io crates as vendor.tar.xz
+# (tools/build-package.sh), which this unpacks and builds from, with no
+# network; a checkout has neither, and cargo fetches them. C compiled
+# for the crates (zstd) targets the macOS versions R's binaries do, not
+# this machine's.
+rustlib:
+	if [ -f rust/vendor.tar.xz ] && [ ! -d rust/vendor ]; then cd rust && $(TAR) -xJf vendor.tar.xz; fi
+	if [ "`uname -s`" = Darwin ] && [ -z "$${MACOSX_DEPLOYMENT_TARGET}" ]; then MACOSX_DEPLOYMENT_TARGET=11.0; export MACOSX_DEPLOYMENT_TARGET; fi; \
+	cd rust && if [ -d vendor ]; then set -- --offline --config 'source.crates-io.replace-with="vendored-sources"' --config 'source.vendored-sources.directory="vendor"'; fi; cargo build --release --lib --target-dir target "$$@"
+
+# Once the library is linked, what cargo built and the unpacked crates
+# go: R CMD check would take their files for the package's own.
+cleanup: $(SHLIB)
+	rm -rf rust/target rust/vendor
+
+.PHONY: rustlib cleanup
+
+clean:
+	rm -rf $(SHLIB) $(OBJECTS) rust/target rust/vendor

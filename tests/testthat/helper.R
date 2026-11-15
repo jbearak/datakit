@@ -61,3 +61,10 @@ haven_labels <- function(x, labels) {
   if (is.integer(x) && whole) stats::setNames(as.integer(labels), names(labels)) else
     stats::setNames(as.double(labels), names(labels))
 }
+
+# options() set while `code` runs.
+with_options <- function(opts, code) {
+  old <- options(opts)
+  on.exit(options(old))
+  code
+}

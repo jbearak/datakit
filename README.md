@@ -14,6 +14,11 @@ datakit needs neither haven nor dtaparser. It is under construction: see
 remotes::install_github("jbearak/datakit")
 ```
 
+The Parquet reader is Rust: installing from source needs Cargo and
+rustc 1.88 or later ([rustup.rs](https://rustup.rs)); on Windows, the
+`x86_64-pc-windows-gnu` target (`rustup target add
+x86_64-pc-windows-gnu`).
+
 ## `:=`
 
 ```r
@@ -67,7 +72,39 @@ mask each other; both give the same letters.
 (datakit's, haven's or dtaparser's class): it keeps the class, changes
 the codes, and merges value labels, also across the groups of `by`.
 
+## Parquet files
+
+`read_parquet()` reads a Parquet file into a tibble through arrow-rs, the
+Apache Arrow project's Rust `parquet` crate, and `read_parquet_info()`
+describes one from its footer:
+
+```r
+x <- read_parquet("survey.parquet")
+x <- read_parquet("survey.parquet", col_select = c(id, starts_with("v1")), skip = 100, n_max = 50)
+read_parquet_info("survey.parquet")$columns
+```
+
+A file datakit wrote (with dta-parser's datakit 3.1.0, until
+`save_parquet()` comes here) keeps its value and variable labels,
+display formats, `.a` to `.z`, factor levels, time zones, data label
+and notes, in a JSON entry of the file's metadata (the `dta` profile)
+that other tools ignore. Labelled columns come back as
+`datakit_labelled`. Files from pyarrow, polars, DuckDB, arrow,
+nanoparquet and others read as plain Parquet: dictionaries of strings
+become factors, and timestamps keep the zone `ARROW:schema` gives.
+
+Text comes back as ordinary R strings, one per distinct value of a
+column stored with a dictionary, else one per row; a long column of
+mostly distinct text takes R about 0.2 microseconds a row to make.
+Not read: nested columns (which `col_select` can leave out), FLOAT16,
+INTERVAL, and files compressed with brotli or Hadoop's LZ4 framing.
+
+One thread decodes the column chunks while R's thread makes the text;
+`options(datakit.threads = n)` or the environment variable
+`DTA_THREADS` sets more decoding threads, which make wide files faster
+at some cost in CPU time.
+
 ## Coming next
 
-Following the plan: `read_parquet()` and `read_parquet_info()` on
-arrow-rs, then `save_parquet()`, then benchmarks and the Parquet docs.
+Following the plan: `save_parquet()` on arrow-rs, then benchmarks and
+the Parquet docs.

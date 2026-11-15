@@ -4,3 +4,6 @@ src/*.dll
 *.tar.gz
 datakit.Rcheck/
 .Rhistory
+src/rust/target/
+src/rust/vendor/
+src/rust/vendor.tar.xz

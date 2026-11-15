@@ -1,0 +1,28 @@
+[package]
+name = "datakit"
+version = "0.0.9000"
+edition = "2021"
+rust-version = "1.88"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+path = "lib.rs"
+
+[dependencies]
+# Reading Parquet: arrow-rs, with the codecs other tools write by
+# default. No brotli (plan 0001, "Dropped").
+parquet = { version = "60.1", default-features = false, features = ["arrow", "snap", "zstd", "lz4", "flate2", "flate2-rust_backend"] }
+arrow-array = "60.1"
+arrow-schema = "60.1"
+bytes = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+
+# Not part of any workspace.
+[workspace]
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = false
