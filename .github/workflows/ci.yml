@@ -68,3 +68,5 @@ jobs:
           args: 'c("--no-manual")'
           error-on: '"warning"'
           upload-snapshots: true
+          # Keep the check's output (testthat.Rout lists skipped tests).
+          upload-results: true
