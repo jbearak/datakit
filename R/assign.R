@@ -121,7 +121,7 @@
   # NULL stands for no i; an i written as NULL picks no rows, so it
   # goes on as (NULL).
   i <- if (!identical(lhs[[unnamed[[1]]]], quote(expr = ))) lhs[[unnamed[[1]]]] %||% quote((NULL))
-  by <- if ("by" %in% arg_names) by_exprs(lhs[["by"]], env, names(x)) else list()
+  by <- if ("by" %in% arg_names) by_exprs(lhs[["by"]], env, names(x)) else character()
   new <- colon_equals(x, i, assign_name(lhs[[unnamed[[2]]]], env), substitute(rhs), by, env)
   eval(call("<-", target, new), env)
   invisible(new)
@@ -138,8 +138,10 @@
 #' @param i The expression picking rows, or `NULL` for all.
 #' @param name The column's name.
 #' @param value The expression for the new values.
-#' @param by The grouping: a list of expressions, each a column name (a
-#'   symbol) or a call, evaluated among the columns of `x`.
+#' @param by The grouping: the names of the grouping columns, a
+#'   character vector, or, when `by` holds an expression such as
+#'   `missing_rank(g)`, a list of expressions (symbols and calls) to
+#'   evaluate among the columns of `x`.
 #' @param env The caller's environment.
 #' @return `x` with the column set.
 #' @keywords internal
@@ -163,6 +165,7 @@ colon_equals.data.frame <- function(x, i, name, value, by, env) {
   rows <- if (!is.null(i)) picked(eval_columns(i, columns, NULL, env), n)
   all_rows <- is.null(rows)
   if (all_rows) rows <- seq_len(n)
+  if (is.character(by)) by <- lapply(by, as.name)
   by_columns <- vapply(Filter(is.name, by), as.character, "")
   if (!all(by_columns %in% names(x))) {
     stop("`:=`: no column ", setdiff(by_columns, names(x))[[1]], " to group by", call. = FALSE)
@@ -329,19 +332,23 @@ into_factor <- function(old, value, rows, name) {
 
 # The `by` expressions: g, c("g", "h") or a variable holding column
 # names, or .(g, h) or list(g, h), whose elements may be calls
-# evaluated among the columns, as in .(g, missing_rank(g)). Each comes
-# back as a symbol or a call; NULL gives none.
+# evaluated among the columns, as in .(g, missing_rank(g)). Names come
+# back as a character vector, as colon_equals() methods written before
+# expressions were allowed (dtatools') expect; with an expression among
+# them, as a list of symbols and calls. NULL gives none.
 by_exprs <- function(expr, env, columns) {
   if (is.call(expr) && (identical(expr[[1]], as.name(".")) || identical(expr[[1]], as.name("list")))) {
-    return(unname(as.list(expr)[-1]))
+    exprs <- unname(as.list(expr)[-1])
+    if (all(vapply(exprs, is.name, NA))) return(vapply(exprs, as.character, ""))
+    return(exprs)
   }
-  if (is.name(expr) && as.character(expr) %in% columns) return(list(expr))
+  if (is.name(expr) && as.character(expr) %in% columns) return(as.character(expr))
   names <- eval(expr, env)
-  if (is.null(names)) return(list())
+  if (is.null(names)) return(character())
   if (!is.character(names) || anyNA(names)) {
     stop("`:=`: by takes column names, or .() of columns and expressions", call. = FALSE)
   }
-  lapply(names, as.name)
+  names
 }
 
 # The column name in d[i, name] := value: a name, a string, or (expr)

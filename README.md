@@ -17,6 +17,7 @@ remotes::install_github("jbearak/datakit")
 ## `:=`
 
 ```r
+library(dplyr)
 library(tibble)
 library(datakit)
 d <- tibble(age = c(25, 41, NA, 37), g = c(1, 1, 2, 2))
@@ -44,12 +45,14 @@ group by `missing_rank()` as well:
 d <- tibble(x = c(1, NA, tagged_na("a"), tagged_na("a")))
 d[, n, by = x] := .N                          # 1 3 3 3
 d[, n, by = .(x, missing_rank(x))] := .N      # 1 1 2 2
-d |> dplyr::count(x, missing_rank(x))         # three groups
+d |> count(x, missing_rank(x))                # three groups
 ```
 
 The same goes for any R function that compares values, such as
-`unique()` and `duplicated()`: add `missing_rank(x)` beside `x` to tell
-tagged NAs apart.
+`unique()` and `duplicated()`: compare `x` together with
+`missing_rank(x)` to tell tagged NAs apart, as in
+`distinct(d, x, missing_rank(x))` or
+`duplicated(data.frame(x, missing_rank(x)))`.
 
 rlang and data.table also export a `:=`; attach datakit after them.
 (dplyr does not export one.)
@@ -64,7 +67,7 @@ The bits are the same as haven's.
 x <- with_labels(c(1, 0, 98), c(No = 0, Yes = 1, DK = tagged_na("d")),
                  label = "Wants a baby")
 x[x == 98] <- tagged_na("d")          # 98 becomes DK, a tagged NA
-dplyr::if_else(x == 0, "Yes", x)      # a label assigns its code
+if_else(x == 0, "Yes", x)             # a label assigns its code
 ```
 
 Its class is `c("datakit_labelled", "haven_labelled", "vctrs_vctr",

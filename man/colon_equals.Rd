@@ -15,8 +15,10 @@ colon_equals(x, i, name, value, by, env)
 
 \item{value}{The expression for the new values.}
 
-\item{by}{The grouping: a list of expressions, each a column name (a
-symbol) or a call, evaluated among the columns of \code{x}.}
+\item{by}{The grouping: the names of the grouping columns, a
+character vector, or, when \code{by} holds an expression such as
+\code{missing_rank(g)}, a list of expressions (symbols and calls) to
+evaluate among the columns of \code{x}.}
 
 \item{env}{The caller's environment.}
 }

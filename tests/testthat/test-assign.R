@@ -115,6 +115,24 @@ test_that("by takes names, a variable holding names, and expressions", {
   expect_error(d[, n4, by = 1] := .N, "by takes column names")
 })
 
+test_that("a colon_equals() method gets by as column names, or a list with an expression", {
+  # dtatools' method for dibbles takes `by` as column names.
+  seen <- NULL
+  registerS3method("colon_equals", "by_probe", function(x, i, name, value, by, env) {
+    seen <<- by
+    x
+  }, envir = asNamespace("datakit"))
+  d <- structure(list(g = 1, h = 2), class = c("by_probe", "data.frame"), row.names = 1L)
+  d[, n, by = g] := 1
+  expect_identical(seen, "g")
+  d[, n, by = .(g, h)] := 1
+  expect_identical(seen, c("g", "h"))
+  d[, n, by = c("g", "h")] := 1
+  expect_identical(seen, c("g", "h"))
+  d[, n, by = .(g, missing_rank(g))] := 1
+  expect_identical(seen, list(quote(g), quote(missing_rank(g))))
+})
+
 test_that("i picking no rows leaves an existing column alone", {
   d <- tibble::tibble(x = 1:2)
   d[x > 5, x] := stop("not evaluated")
