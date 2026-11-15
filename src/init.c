@@ -37,7 +37,6 @@
 // prefix: it is visible only inside datakit.
 SEXP datakit_na_tag(SEXP x);
 SEXP datakit_missing_rank(SEXP x);
-SEXP datakit_na_groups_tagged(SEXP x, SEXP key, SEXP loc);
 
 // The list R reads: one row per function, giving the name R knows it
 // by, its address and its number of arguments. The row of NULLs marks
@@ -47,7 +46,6 @@ SEXP datakit_na_groups_tagged(SEXP x, SEXP key, SEXP loc);
 static const R_CallMethodDef routines[] = {
   {"na_tag", (DL_FUNC) &datakit_na_tag, 1},
   {"missing_rank", (DL_FUNC) &datakit_missing_rank, 1},
-  {"na_groups_tagged", (DL_FUNC) &datakit_na_groups_tagged, 3},
   {NULL, NULL, 0}
 };
 

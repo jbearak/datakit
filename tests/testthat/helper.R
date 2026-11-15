@@ -40,19 +40,20 @@ as_user <- function(code, ...) eval(substitute(code), list(...), globalenv())
 val_labels <- function(x) attr(x, "labels", exact = TRUE)
 var_label <- function(x) attr(x, "label", exact = TRUE)
 
-# A labelled column of one of the three classes `:=` handles, built
-# without haven or dtaparser: datakit's (with_labels()), haven's as
-# haven::labelled() makes it (labels of the codes' type), and
-# dtaparser's as dtaparser::with_labels() makes it (double labels).
-CLASSES <- c("datakit_labelled", "haven_labelled", "dtaparser_labelled")
+# A labelled column of one of the classes `:=` handles, built without
+# haven: datakit's (with_labels()), haven's as haven::labelled() makes it
+# (labels of the codes' type), and another package's class with a
+# labels attribute and no methods of datakit's, as dtaparser's columns
+# were (double labels).
+CLASSES <- c("datakit_labelled", "haven_labelled", "other_labelled")
 
 labelled_as <- function(class, x, labels, label = NULL) {
   switch(class,
     datakit_labelled = with_labels(x, labels, label = label),
     haven_labelled = structure(x, labels = haven_labels(x, labels), label = label,
                                class = c("haven_labelled", "vctrs_vctr", typeof(x))),
-    dtaparser_labelled = structure(x, labels = stats::setNames(as.double(labels), names(labels)), label = label,
-                                   class = c("dtaparser_labelled", "vctrs_vctr"))
+    other_labelled = structure(x, labels = stats::setNames(as.double(labels), names(labels)), label = label,
+                               class = c("other_labelled", "vctrs_vctr"))
   )
 }
 

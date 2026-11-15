@@ -220,7 +220,7 @@ test_that("== and != with a label compare its code", {
 test_that("text that names no one answer is an error in a comparison", {
   x <- yes_no()
   expect_error(as_user(x == "Refused", x = x), "labels the missing value .r")
-  expect_error(as_user(x > "No", x = x), "labels have no order")
+  expect_error(as_user(x > "No", x = x), "with a label is not supported")
   expect_error(as_user(x == "Maybe", x = x), "\"Maybe\" is not a label of this column")
   shared <- with_labels(c(1, 2), c(Same = 1, Same = 2))
   expect_error(as_user(shared == "Same", shared = shared), "labels more than one code")

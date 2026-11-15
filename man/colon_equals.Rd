@@ -15,7 +15,8 @@ colon_equals(x, i, name, value, by, env)
 
 \item{value}{The expression for the new values.}
 
-\item{by}{The names of the grouping columns.}
+\item{by}{The grouping: a list of expressions, each a column name (a
+symbol) or a call, evaluated among the columns of \code{x}.}
 
 \item{env}{The caller's environment.}
 }

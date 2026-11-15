@@ -1,7 +1,8 @@
-# na_tag(), is_tagged_na() and tagged_na(), and the internal
-# missing_rank() that `by` groups .a to .z apart with, ported from
-# dtaparser's test-missing-rank.R: numbers < NA < .a < ... < .z. The
-# expected ranks are that order written out.
+# na_tag(), is_tagged_na(), is_plain_na() and tagged_na(), and
+# missing_rank(), which `by = .(x, missing_rank(x))` groups tagged NAs
+# apart with. The missing_rank() tests are ported from dtaparser's
+# test-missing-rank.R: numbers < NA < .a < ... < .z, and the expected
+# ranks are that order written out.
 
 test_that("numbers rank 0, NA and NaN 1, and .a to .z 2 to 27", {
   expect_identical(missing_rank(c(0, -1.5, 1e300, Inf, -Inf)), rep(0L, 5))
@@ -137,4 +138,16 @@ test_that("tagged_na() makes NA with a letter, keeping names, from one vector or
   expect_error(tagged_na("ab"), "not \"ab\"")
   expect_error(tagged_na(NA_character_), "not NA")
   expect_error(tagged_na(1), "not numeric")
+})
+
+test_that("is_plain_na() is TRUE for NA and NaN with no letter", {
+  x <- c(a = 1, b = NA, c = NaN, d = tagged_na("d"))
+  expect_identical(is_plain_na(x), c(FALSE, TRUE, TRUE, FALSE))
+  expect_identical(is.na(x), setNames(is_plain_na(x) | is_tagged_na(x), names(x)))
+  expect_identical(is_plain_na(c(1L, NA)), c(FALSE, TRUE))
+  expect_identical(is_plain_na(c(TRUE, NA)), c(FALSE, TRUE))
+  expect_identical(is_plain_na(factor(c("a", NA))), c(FALSE, TRUE))
+  lab <- with_labels(c(0, NA, tagged_na("r")), c(No = 0, Refused = tagged_na("r")))
+  expect_identical(is_plain_na(lab), c(FALSE, TRUE, FALSE))
+  expect_error(is_plain_na("a"), "not character")
 })

@@ -1,7 +1,7 @@
 # := on labelled columns, whatever their class (plan 0001, decision 2):
 # codes widen, labels join, a label assigns its code, and the class,
-# variable label and format stay. Each test runs on datakit's, haven's
-# and dtaparser's classes, built without haven or dtaparser.
+# variable label and format stay. Each test runs on datakit's class,
+# haven's, and another package's, built without haven.
 
 for (cls in CLASSES) {
   lab <- function(x, labels, label = NULL) labelled_as(cls, x, labels, label)
@@ -14,7 +14,7 @@ for (cls in CLASSES) {
     expect_identical(vctrs::vec_data(e$v), c(2.5, 0, NA))
     expect_equal(val_labels(e$v), c(No = 0, Yes = 1))
     expect_identical(var_label(e$v), "V")
-    if (cls != "dtaparser_labelled") expect_identical(class(e$v)[[length(class(e$v))]], "double")
+    if (cls != "other_labelled") expect_identical(class(e$v)[[length(class(e$v))]], "double")
     f <- d
     f[g == 2, v, by = g] := tagged_na("a")
     expect_identical(na_tag(vctrs::vec_data(f$v)), c(NA, NA, "a"))
@@ -80,10 +80,12 @@ for (cls in CLASSES) {
     expect_identical(d$x, c(2.5, 2))
   })
 
-  test_that(paste("by groups a labelled column by its codes, letters apart:", cls), {
+  test_that(paste("by groups a labelled column by its codes:", cls), {
     a <- tagged_na("a")
     d <- tibble::tibble(h = lab(c(1, a, a, NA), c(One = 1, tagged_na(c(DK = "a")))))
     d[, n, by = h] := .N
+    expect_identical(d$n, c(1L, 3L, 3L, 3L))
+    d[, n, by = .(h, missing_rank(h))] := .N
     expect_identical(d$n, c(1L, 2L, 2L, 1L))
   })
 }
@@ -104,8 +106,7 @@ test_that("codes of another class with a labels attribute are labelled too", {
   expect_identical(class(d$x), "custom")
   expect_identical(unclass(d$x)[1], 2)
   expect_identical(attr(d$x, "labels"), c(Yes = 1, No = 2))
-  b <- datakit_by(d$x)
-  expect_identical(b[[2]], c(NA, NA, "a"))
+  expect_identical(missing_rank(d$x), c(0L, 0L, 2L))
 })
 
 test_that("a labelled duration keeps its unit conversion", {

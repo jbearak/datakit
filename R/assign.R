@@ -1,19 +1,32 @@
 #' Make and change columns with `:=`
 #'
-#' `d[i, name] := value` sets column `name` to `value` on the rows `i`
-#' selects, making the column if it is new, and changes `d` itself, as
-#' a do-file's `generate` and `replace ... if` change the data in
-#' memory. `d[i, name, by = g] := value` computes `value` within groups,
-#' as `bysort g:` does. Each line of a do-file stays one line of R.
+#' `d[i, name] := value` sets column `name` to `value` on the rows that
+#' `i` selects, makes the column if it is new, and changes `d` itself.
+#' `d[i, name, by = g] := value` computes `value` within each group of
+#' `g`. Each line of a do-file stays one line of R.
+#'
+#' The form comes from data.table, whose `DT[i, name := value, by = g]`
+#' gave `:=` this use. R's parser reads `a := b` as a call to a function
+#' named `:=` but R itself defines none, which leaves packages free to.
+#' Side by side:
+#'
+#' | datakit | data.table | Stata |
+#' |---|---|---|
+#' | `d[age > 35, older] := 1` | `d[age > 35, older := 1]` | `generate older = 1 if age > 35 & !missing(age)` |
+#' | `d[, n, by = g] := .N` | `d[, n := .N, by = g]` | `bysort g: generate n = _N` |
+#' | `d[x == 98, x] := 0` | `d[x == 98, x := 0]` | `replace x = 0 if x == 98` |
 #'
 #' On a data frame or tibble, R's rules apply:
 #'
 #' - `i` is evaluated among the columns. A logical `i` selects the rows
-#'   where it is `TRUE`, so `NA` selects no row, as in data.table and
-#'   `dplyr::filter()`; numbers are row numbers. Without `i`, every row.
-#'   Missing values compare as `NA`, unlike in Stata, where they are
-#'   larger than every number: `d[income > 3000, high] := 1` leaves out
-#'   the rows whose income is missing.
+#'   where it is `TRUE`; where it is `NA`, it selects no row, as in
+#'   data.table and `dplyr::filter()`. Numbers are row numbers. Without
+#'   `i`, every row. This differs from both base R and Stata. With `age
+#'   = c(34, 36, NA)`, `age > 35` is `FALSE TRUE NA` in R, and `:=`
+#'   changes only the second row. Base R's `d[d$age > 35, ]` gives a row
+#'   of `NA`s for the third, so base R needs `age > 35 & !is.na(age)`;
+#'   in `:=`, `!is.na(age)` is optional. In Stata a missing value is
+#'   larger than every number, so `age > 35` picks the third row too.
 #' - `value` is evaluated among the columns of the selected rows only (of
 #'   each group, with `by`) and is recycled from length 1. `.N` is the
 #'   number of rows it sees, so without `i`,
@@ -27,17 +40,17 @@
 #'   whole numbers stays integer. Its attributes, such as `label` and
 #'   `labels`, stay.
 #' - A labelled column, one with a `labels` attribute (a
-#'   [datakit_labelled][datakit_labelled], haven's `haven_labelled`,
-#'   dtaparser's `dtaparser_labelled`, or a plain vector), keeps its class
-#'   and attributes, and its codes widen as a plain column's do, so
-#'   `.a` to `.z` or a fraction turn integer codes into doubles. A label
-#'   assigns its code: `d[i, x] := "Refused"`; a string that labels no
-#'   code, or two, is an error. A labelled value adds its labels to the
-#'   column's; a code, or a letter, with two texts is an error. The
-#'   column keeps its own variable label and display format. With `by`,
-#'   groups whose values carry different labels are joined by putting
-#'   each group's values in its rows and merging their labels, so this
-#'   works without haven or dtaparser loaded.
+#'   [datakit_labelled][datakit_labelled], haven's `haven_labelled`, or
+#'   another class or a plain vector with that attribute), keeps its
+#'   class and attributes, and its codes widen as a plain column's do,
+#'   so a tagged NA ([tagged_na()]) or a fraction turns integer codes
+#'   into doubles. A label assigns its code: `d[i, x] := "Refused"`; a
+#'   string that labels no code, or two, is an error. A labelled value
+#'   adds its labels to the column's; a code, or a tagged NA, with two
+#'   texts is an error. The column keeps its own variable label and
+#'   display format. With `by`, groups whose values carry different
+#'   labels are joined by putting each group's values in its rows and
+#'   merging their labels, so this works without haven loaded.
 #' - A factor column takes labels: strings that are levels, or a factor,
 #'   matched by label, never by its codes. A string that is not a level
 #'   is an error, so a misspelt label cannot add a category; add a level
@@ -46,10 +59,14 @@
 #'   allowed.
 #' - Other columns, such as character or `Date`, take values vctrs can
 #'   convert to their type.
-#' - `by` names grouping columns: `by = g`, `by = c("g", "h")` or
-#'   `by = .(g, h)`. `NA`, `NaN` and each of `.a` to `.z`
-#'   ([tagged_na()]) are groups of their own, as `bysort` makes them. A
-#'   `by` column cannot be changed.
+#' - `by` gives the groups: a column (`by = g`), column names (`by =
+#'   c("g", "h")`, or a variable holding them), or `.()` holding columns
+#'   and expressions evaluated among the columns (`by = .(g, h)`, `by =
+#'   .(g, missing_rank(g))`). The groups are R's, as `dplyr::group_by()`
+#'   makes them: `NA` and every tagged NA are one group, and `NaN`
+#'   another. Stata's `bysort` keeps each tagged NA apart; to do the
+#'   same, group by [missing_rank()] as well: `by = .(g,
+#'   missing_rank(g))`. A `by` column cannot be changed.
 #' - A value of `NULL` drops the column (not with `i` or `by`).
 #' - When `i` picks no rows, an existing column is left as it is and its
 #'   value is not evaluated.
@@ -66,21 +83,22 @@
 #' through `colon_equals()`, so the `:=` is the same whichever of the two
 #' is attached last. rlang and data.table each export a `:=` too, only to
 #' report misuse, and the package attached last is the one R finds:
-#' attach datakit after them, as in
-#' `library(dplyr); library(datakit)`, or bind it
-#' with `` `:=` <- datakit::`:=` ``. Their own uses of `:=`, such as
-#' data.table's `dt[, b := 1]` or dplyr's `mutate(d, !!nm := 1)`, keep
-#' working, as they read `:=` without calling it.
+#' attach datakit after them, as in `library(data.table);
+#' library(datakit)`, or bind it with `` `:=` <- datakit::`:=` ``. (dplyr
+#' does not export one.) Their own uses of `:=`, such as data.table's
+#' `dt[, b := 1]` or dplyr's `mutate(d, !!nm := 1)`, keep working, as
+#' they read `:=` without calling it.
 #'
 #' @usage lhs := rhs
 #' @param lhs `d[i, name]` or `d[i, name, by = g]`.
 #' @param rhs The new values, evaluated among the columns.
 #' @return `d`, changed, invisibly.
 #' @examples
-#' d <- tibble::tibble(age = c(25L, 41L, NA, 37L), g = c(1, 1, 2, 2),
-#'                     region = factor(c("North", "South", "North", "East")))
+#' d <- data.frame(age = c(25L, 41L, NA, 37L), g = c(1, 1, 2, 2),
+#'                 region = factor(c("North", "South", "North", "East")))
 #' d[age > 35, older] := TRUE            # NA age: not selected
 #' d[, n_in_g, by = g] := .N
+#' d[, n_by_age, by = .(age, missing_rank(age))] := .N
 #' d[age < 30, age] := age + 0.5         # age widens to double
 #' d[region == "East", region] := "South"
 #' d
@@ -103,7 +121,7 @@
   # NULL stands for no i; an i written as NULL picks no rows, so it
   # goes on as (NULL).
   i <- if (!identical(lhs[[unnamed[[1]]]], quote(expr = ))) lhs[[unnamed[[1]]]] %||% quote((NULL))
-  by <- if ("by" %in% arg_names) by_names(lhs[["by"]], env, names(x)) else character()
+  by <- if ("by" %in% arg_names) by_exprs(lhs[["by"]], env, names(x)) else list()
   new <- colon_equals(x, i, assign_name(lhs[[unnamed[[2]]]], env), substitute(rhs), by, env)
   eval(call("<-", target, new), env)
   invisible(new)
@@ -120,7 +138,8 @@
 #' @param i The expression picking rows, or `NULL` for all.
 #' @param name The column's name.
 #' @param value The expression for the new values.
-#' @param by The names of the grouping columns.
+#' @param by The grouping: a list of expressions, each a column name (a
+#'   symbol) or a call, evaluated among the columns of `x`.
 #' @param env The caller's environment.
 #' @return `x` with the column set.
 #' @keywords internal
@@ -144,13 +163,17 @@ colon_equals.data.frame <- function(x, i, name, value, by, env) {
   rows <- if (!is.null(i)) picked(eval_columns(i, columns, NULL, env), n)
   all_rows <- is.null(rows)
   if (all_rows) rows <- seq_len(n)
-  if (!all(by %in% names(x))) stop("`:=`: no column ", setdiff(by, names(x))[[1]], " to group by", call. = FALSE)
-  if (name %in% by) stop("`:=`: cannot change ", name, ", a by column", call. = FALSE)
+  by_columns <- vapply(Filter(is.name, by), as.character, "")
+  if (!all(by_columns %in% names(x))) {
+    stop("`:=`: no column ", setdiff(by_columns, names(x))[[1]], " to group by", call. = FALSE)
+  }
+  if (name %in% by_columns) stop("`:=`: cannot change ", name, ", a by column", call. = FALSE)
   old <- x[[name]]
   if (!length(rows) && !all_rows && !is.null(old)) return(x)
   groups <- if (length(by) && length(rows)) {
-    keys <- vctrs::new_data_frame(lapply(unclass(x)[by], unattributed), n = n)
-    by_groups(vctrs::vec_slice(keys, rows))
+    keys <- lapply(by, by_key, columns, env, n)
+    names(keys) <- paste0("key", seq_along(keys))
+    vctrs::vec_group_loc(vctrs::vec_slice(vctrs::new_data_frame(keys, n = n), rows))$loc
   }
   new <- if (!length(rows)) {
     # Evaluated once on zero rows only for the new column's type.
@@ -174,22 +197,15 @@ colon_equals.data.frame <- function(x, i, name, value, by, env) {
   x
 }
 
-# The rows of each group of `keys`, a data frame of the by columns. NA
-# and each of .a to .z are groups of their own: vctrs groups them as
-# one, so a double column that holds .a to .z in a group whose key is
-# NA (checked in C, without allocating) is grouped again with its
-# missing_rank(), which tells them apart, as another key.
-by_groups <- function(keys) {
-  groups <- vctrs::vec_group_loc(keys)
-  cols <- unclass(keys)
-  tagged <- vapply(seq_along(cols), function(j) {
-    is.double(cols[[j]]) && .Call(C_na_groups_tagged, cols[[j]], groups$key[[j]], groups$loc)
-  }, NA)
-  if (!any(tagged)) return(groups$loc)
-  ranks <- lapply(cols[tagged], missing_rank)
-  names(ranks) <- paste0("rank", seq_along(ranks))
-  names(cols) <- paste0("key", seq_along(cols))
-  vctrs::vec_group_loc(vctrs::new_data_frame(c(cols, ranks), n = vctrs::vec_size(keys)))$loc
+# One `by` expression evaluated among the columns, over all rows: a
+# key to group by, without its class, so that vctrs groups by values.
+by_key <- function(expr, columns, env, n) {
+  key <- eval_columns(expr, columns, NULL, env)
+  if (vctrs::vec_size(key) != n) {
+    stop("`:=`: by `", paste(deparse(expr), collapse = " "), "` gives ", vctrs::vec_size(key), " values for ", n, " rows",
+         call. = FALSE)
+  }
+  unattributed(key)
 }
 
 # x without its class and attributes, so that vctrs groups any column
@@ -215,7 +231,7 @@ picked <- function(i, n) {
 
 # The groups' values, each group's in its rows, `groups` giving the rows.
 # Labelled values are joined without vctrs' combining rules, which
-# differently-labelled parts need haven or dtaparser loaded for: their
+# differently-labelled parts need haven loaded for: their
 # codes are put in place and their labels merged, the variable label and
 # format being the first found. Text is a label of theirs or of `old`.
 joined <- function(parts, groups, old) {
@@ -311,19 +327,21 @@ into_factor <- function(old, value, rows, name) {
   old
 }
 
-# The grouping column names: g, c("g", "h"), .(g, h) or list(g, h), or a
-# variable holding names (NULL for none).
-by_names <- function(expr, env, columns) {
+# The `by` expressions: g, c("g", "h") or a variable holding column
+# names, or .(g, h) or list(g, h), whose elements may be calls
+# evaluated among the columns, as in .(g, missing_rank(g)). Each comes
+# back as a symbol or a call; NULL gives none.
+by_exprs <- function(expr, env, columns) {
   if (is.call(expr) && (identical(expr[[1]], as.name(".")) || identical(expr[[1]], as.name("list")))) {
-    args <- as.list(expr)[-1]
-    if (!all(vapply(args, is.name, NA))) stop("`:=`: by takes column names", call. = FALSE)
-    return(vapply(args, as.character, ""))
+    return(unname(as.list(expr)[-1]))
   }
-  if (is.name(expr) && as.character(expr) %in% columns) return(as.character(expr))
+  if (is.name(expr) && as.character(expr) %in% columns) return(list(expr))
   names <- eval(expr, env)
-  if (is.null(names)) return(character())
-  if (!is.character(names)) stop("`:=`: by takes column names", call. = FALSE)
-  names
+  if (is.null(names)) return(list())
+  if (!is.character(names) || anyNA(names)) {
+    stop("`:=`: by takes column names, or .() of columns and expressions", call. = FALSE)
+  }
+  lapply(names, as.name)
 }
 
 # The column name in d[i, name] := value: a name, a string, or (expr)

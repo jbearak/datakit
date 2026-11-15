@@ -193,3 +193,15 @@ fetch only the pages of the window.
   measured.
 - The minimum Rust version is 1.88 (arrow-rs 60 needs it); CRAN-style
   offline builds vendor the crates as dtaparser does.
+
+## Changed in review of PR 2 (2026-11-15)
+
+- `:=`'s `by` groups as `dplyr::group_by()` does: `NA` and every tagged
+  NA in one group. `by = .(x, missing_rank(x))` keeps them apart, and
+  `missing_rank()` is exported for that. `datakit_by()` is removed;
+  issue #13 tracks a convenience for Stata's grouping, and #5 a fast
+  way to do it.
+- datakit no longer names `dtaparser_labelled`. `:=` still handles its
+  columns through their `labels` attribute (decision 2), and dtaparser
+  will make datakit's class itself.
+- `is_plain_na()` is added beside `is_tagged_na()`.

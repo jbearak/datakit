@@ -1,5 +1,5 @@
 // .a to .z in doubles, stored the way haven and dtaparser store them.
-// na_tag() and the grouping of `:=` read them here.
+// na_tag() and missing_rank() read them here.
 //
 // A double is 64 bits. Written in hexadecimal and split into two 32-bit
 // halves, .a is:
@@ -76,8 +76,6 @@
 //   SET_STRING_ELT(x, i, s) sets it. Elements are set only through
 //   SET_STRING_ELT, never through a pointer, because the collector must
 //   be told when one R value starts to refer to another.
-// - VECTOR_ELT(x, i): element i of a list.
-// - Rf_ScalarLogical(b): a new logical vector holding one TRUE or FALSE.
 // - Rf_error(msg): raises an R error. It does not return: R leaves the
 //   function there and takes off its PROTECTs itself.
 
@@ -97,26 +95,6 @@ static inline char letter_of(double x) {
   memcpy(&bits, &x, sizeof bits);
   unsigned tag = (unsigned) ((bits >> 32) & 0xff);
   return ISNAN(x) && (uint32_t) bits == NA_LOW_WORD && tag - 'a' < 26u ? (char) tag : 0;
-}
-
-// 1 if the double's bits are a tagged NA. Branchless (& and an unsigned
-// range test), so the loops below vectorise or at least do not
-// mispredict. `(bits >> 52) & 0x7ff` is the exponent; all 1s means a
-// NaN or an infinity, and the low word 7A2 rules out infinity, whose
-// fraction is 0.
-static inline unsigned tagged(const double *x) {
-  uint64_t bits;
-  memcpy(&bits, x, sizeof bits);
-  return (((bits >> 52) & 0x7ff) == 0x7ff) & ((uint32_t) bits == NA_LOW_WORD) &
-         ((uint32_t) ((bits >> 32) & 0xff) - 'a' < 26u);
-}
-
-// R_IsNA(), inlined, since it runs once per group: a NaN whose low
-// word is 7A2, true for NA and .a to .z, false for NaN.
-static inline int is_na(double x) {
-  uint64_t bits;
-  memcpy(&bits, &x, sizeof bits);
-  return ISNAN(x) && (uint32_t) bits == NA_LOW_WORD;
 }
 
 // The letter of each element of a double vector ("a" to "z"), NA where
@@ -142,8 +120,9 @@ SEXP datakit_na_tag(SEXP x) {
 }
 
 // Each element's place among the missing values, as a plain integer
-// vector: 0 for a number, 1 for NA or NaN, 2 to 27 for .a to .z. `:=`
-// groups by it so that each letter is a group of its own.
+// vector: 0 for a number, 1 for NA or NaN, 2 to 27 for .a to .z.
+// Grouping by it as well as by x, as in `by = .(x, missing_rank(x))`,
+// makes each letter a group of its own.
 SEXP datakit_missing_rank(SEXP x) {
   R_xlen_t n = XLENGTH(x);
   SEXP out = PROTECT(Rf_allocVector(INTSXP, n));
@@ -172,48 +151,4 @@ SEXP datakit_missing_rank(SEXP x) {
   }
   UNPROTECT(1);
   return out;
-}
-
-// Part of grouping for `d[i, name, by = g] := value`. by_groups() in
-// R/assign.R groups the rows by the `by` columns with
-// vctrs::vec_group_loc(), which is fast but puts NA and .a to .z in one
-// group: to vctrs each of them is NA. By a column holding
-//
-//   1, .a, .b, NA, 1, NaN
-//
-// vctrs makes three groups: 1 (rows 1 and 5), NA (rows 2, 3 and 4) and
-// NaN (row 6). datakit wants five: 1, .a, .b, NA and NaN. So
-// by_groups() then groups again, with missing_rank() as an extra
-// column, which gives NA, .a and .b different numbers. Grouping again
-// costs time, so it is done only for a column that holds a tagged NA,
-// and this function says whether x does.
-//
-// It looks only where a tagged NA can be: among the rows of the groups
-// whose key in this column is NA (one group, or with several `by`
-// columns one per combination of the others; NaN's groups are skipped).
-// `key` is each group's value in this column and `loc` each group's
-// rows, numbered from 1, as vec_group_loc() returns them. It allocates
-// nothing, so a column with no tagged NA costs almost nothing. When
-// those groups hold more than a sixteenth of all rows, one pass straight
-// through x is faster than jumping to their rows one by one.
-SEXP datakit_na_groups_tagged(SEXP x, SEXP key, SEXP loc) {
-  const double *p = REAL_RO(x), *k = REAL_RO(key);
-  R_xlen_t n = XLENGTH(x), groups = XLENGTH(key), missing = 0;
-  for (R_xlen_t g = 0; g < groups; g++) {
-    if (is_na(k[g])) missing += XLENGTH(VECTOR_ELT(loc, g));
-  }
-  if (!missing) return Rf_ScalarLogical(FALSE);
-  unsigned found = 0;
-  if (missing > n / 16) {
-    for (R_xlen_t i = 0; i < n; i++) found |= tagged(p + i);
-    return Rf_ScalarLogical(found != 0);
-  }
-  for (R_xlen_t g = 0; g < groups && !found; g++) {
-    if (!is_na(k[g])) continue;
-    SEXP rows = VECTOR_ELT(loc, g);
-    const int *r = INTEGER_RO(rows);
-    // R numbers rows from 1, C from 0: row r[i] is p[r[i] - 1].
-    for (R_xlen_t i = 0, m = XLENGTH(rows); i < m; i++) found |= tagged(p + r[i] - 1);
-  }
-  return Rf_ScalarLogical(found != 0);
 }

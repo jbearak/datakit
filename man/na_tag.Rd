@@ -2,57 +2,34 @@
 % Please edit documentation in R/tagged.R
 \name{na_tag}
 \alias{na_tag}
-\alias{is_tagged_na}
-\alias{tagged_na}
-\title{Extended missing values \code{.a} to \code{.z}}
+\title{The letter of each tagged NA}
 \usage{
 na_tag(x)
-
-is_tagged_na(x, tag = NULL)
-
-tagged_na(...)
 }
 \arguments{
-\item{x}{For \code{na_tag()} and \code{is_tagged_na()}, a double, integer,
-logical or factor vector, labelled or not.}
-
-\item{tag}{Letters \code{"a"} to \code{"z"}; \code{NULL} for any of them.}
-
-\item{...}{For \code{tagged_na()}, letters \code{"a"} to \code{"z"}: character
-vectors, combined with \code{c()}.}
+\item{x}{A double, integer, logical or factor vector, labelled or
+not; a \code{Date} or \code{POSIXct} too, as they are doubles.}
 }
 \value{
-\code{na_tag()}: a character vector as long as \code{x}, keeping its
-names: the letter of each \code{.a} to \code{.z}, \code{NA} for numbers and for
-\code{NA}. \code{is_tagged_na()}: a logical vector as long as \code{x}.
-\code{tagged_na()}: a double vector, keeping names, each element \code{NA}
-with its letter.
+A character vector as long as \code{x}, with its names.
 }
 \description{
-A double keeps \code{.a} to \code{.z} as \code{NA} with the letter stored in its
-bits, as haven's tagged NAs and dtaparser's do, so R sees \code{NA}.
-\code{na_tag()} gives the letters back; \code{is_tagged_na()} says which values
-are \code{.a} to \code{.z}, or one of the letters in \code{tag}. \code{tagged_na()} makes
-them.
+\code{na_tag(x)} reads each value's letter: \code{"a"} to \code{"z"} for a tagged NA
+(\code{\link[=tagged_na]{tagged_na()}}), and \code{NA} for a number or an untagged \code{NA} or \code{NaN}.
+It only reads; \code{x} is not changed.
 }
 \details{
-These are haven's names, and give haven's values: a tagged NA made by
-one reads the same in the other. With haven attached as well, the
-package attached last is the one R finds, and either gives the same
-letters. Where they differ: haven's \code{na_tag()} stops on anything that
-is not a double and drops names, where this one gives \code{NA} for an
-integer, logical or factor (none can hold a letter) and keeps names;
-haven's \code{is_tagged_na()} takes one \code{tag}, this one several;
-haven's \code{tagged_na()} drops names and makes a tag of any character,
-where this one keeps names, so that \code{tagged_na(c(Refused = "r"))}
-gives a labels entry, and takes only \code{"a"} to \code{"z"}, since \code{"ab"},
-\code{"A"} or \code{NA} is more likely a typo.
+\code{x} may also be an integer, logical or factor vector. None of these
+can hold a tagged NA (a factor's codes are integers), so the result
+is all \code{NA}. Accepting them lets code ask about any column without
+checking its type first.
+
+haven has a \code{na_tag()} too, which gives the same letters. It differs
+in two ways: it is an error for anything but a double, and it drops
+names, where this one keeps them.
 }
 \examples{
-x <- c(1, tagged_na("d"), NA)
-na_tag(x)                   # NA "d" NA
-is.na(x)                    # FALSE TRUE TRUE
-is_tagged_na(x, "d")        # FALSE TRUE FALSE
-tagged_na("a", "b")         # NA NA
-tagged_na(c(Refused = "r", "Don't know" = "d"))  # Refused = NA, Don't know = NA
+x <- c(1, tagged_na("d"), NA, NaN)
+na_tag(x)                       # NA "d" NA NA
+na_tag(c(a = 1L, b = NA))       # a = NA, b = NA: integers hold no tag
 }

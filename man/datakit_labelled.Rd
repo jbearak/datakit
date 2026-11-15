@@ -8,25 +8,31 @@
 with_labels(x, labels, label = NULL)
 }
 \arguments{
-\item{x}{An integer or double vector, or a labelled column
-(\code{datakit_labelled}, \code{haven_labelled} or \code{dtaparser_labelled}),
-whose codes are kept and whose labels are replaced.}
+\item{x}{The codes: an integer or double vector, or a labelled column
+(\code{datakit_labelled}, \code{haven_labelled}, or another class with a
+\code{labels} attribute), whose codes are kept and whose labels are
+replaced.}
 
-\item{labels}{The codes, named by their text: an integer or double
-vector with \code{.a} to \code{.z} as \code{\link[=tagged_na]{tagged_na()}}, no repeated code or
-letter, no plain \code{NA} or \code{NaN}, and no empty or \code{NA} name.}
+\item{labels}{The value labels: the codes, each named by its text, as
+in \code{c(No = 0, Yes = 1)}. Codes are numbers or tagged NAs (\code{Refused = tagged_na("r")}), each at most once; a plain \code{NA} or \code{NaN} cannot
+be labelled, and every text must be a non-empty string.}
 
-\item{label}{The variable label, a string; \code{NULL} keeps \code{x}'s.}
+\item{label}{The variable label: one string saying what the column
+is, as in \code{"Wants a baby"}. \code{NULL} keeps \code{x}'s.
+The argument names follow \code{haven::labelled(x, labels, label)}, and
+are the names of the attributes the column keeps them in.}
 }
 \value{
-A \code{datakit_labelled} with \code{x}'s codes. Its labels are kept as
-doubles in code order, \code{.a} to \code{.z} last.
+A \code{datakit_labelled} with \code{x}'s codes, of \code{x}'s type. Its
+labels are kept as doubles in code order, tagged NAs last.
 }
 \description{
-A column with value labels is a \code{datakit_labelled}: its codes, an
-integer or double vector with \code{.a} to \code{.z} as tagged NAs
-(\code{\link[=tagged_na]{tagged_na()}}), with the value labels in its \code{labels} attribute and
-the variable label in \code{label}. Its class is
+A labelled column holds codes, numbers that stand for answers, with
+their value labels, the text of each code: \code{1} is \code{"Yes"}, \code{0} is
+\code{"No"}. It is a \code{datakit_labelled}: an integer or double vector of
+codes, which may hold tagged NAs (\code{\link[=tagged_na]{tagged_na()}}), with the value
+labels in its \code{labels} attribute and the variable label (one string
+describing the column) in \code{label}. Its class is
 \code{c("datakit_labelled", "haven_labelled", "vctrs_vctr", type)}, made
 without haven, so haven need not be installed or loaded. R tries
 datakit's rules first, so they hold whether haven is loaded or not;
@@ -35,65 +41,69 @@ haven's functions, such as \code{haven::as_factor()}, \code{zap_labels()} and
 \code{with_labels()} makes one.
 }
 \details{
-\strong{Missing values.} Every missing value, \code{NA} and \code{.a} to \code{.z} alike,
+\strong{Missing values.} Every missing value, \code{NA} and tagged NAs alike,
 is \code{NA} to \code{is.na()}, comparisons and arithmetic, as R's rules say.
 \code{\link[=na_tag]{na_tag()}} gives the letters. \code{unique()}, \code{count()} and \code{group_by()}
-put every missing value in one group, as for any double; group with
-\code{\link[=datakit_by]{datakit_by()}} to keep the letters apart.
+put every missing value in one group, as for any double; group by
+\code{\link[=missing_rank]{missing_rank()}} as well to keep the tagged NAs apart.
 
-\strong{Text and factors.} \code{as.character(x)} gives each value's label, or
-its number where it has none, and \code{NA} for every missing value.
-\code{factor(x)} and \code{table(x)} follow from it: levels are the values
-present, in code order, by their text, and no missing value is a
-level. Printing shows code and label, \code{1 [Yes]}, and
-\code{NA(r) [Refused]} for a labelled \code{.r}.
+\strong{Text and factors.} \code{as.character(x)} gives, for each value that is
+not missing, its label, or its number where it has none, and \code{NA} for
+every missing value. \code{factor(x)} and \code{table(x)} follow from it: levels
+are the values present, in code order, by their text, and no missing
+value is a level. Printing shows code and label, \code{1 [Yes]}, and
+\code{NA(r) [Refused]} for \code{tagged_na("r")} labelled \code{"Refused"}.
 
 \strong{Comparisons and arithmetic.} \code{x == 1}, \code{x > 0}, \code{x \%in\% c(1, 5)}
 and \code{match(1, x)} compare codes. A label stands for its code in \code{==}
-and \code{!=}: \code{x == "Yes"} is \code{x == 1}. A label of a missing value is an
-error there, since \code{NA} compares as \code{NA} (write \code{is_tagged_na(x, "r")}),
-and so are \code{<} and \code{>} with text, since labels have no order.
+and \code{!=}: \code{x == "Yes"} is \code{x == 1}. A label of a tagged NA is an
+error there, since \code{NA} compares as \code{NA} (write \code{is_tagged_na(x, "r")}). \code{<}, \code{>}, \code{<=} and \code{>=} with text are errors for now.
 \code{x \%in\% c("Yes", "No")} compares codes with text and is \code{FALSE}
-throughout. Arithmetic, math and summaries (\code{x + 1}, \code{abs(x)},
-\code{sum(x)}, \code{mean(x)}, \code{max(x)}, \code{median(x)}, \code{quantile(x)}) give plain
-numbers: a computed number has no label.
+throughout; write the codes. Arithmetic, math and summaries (\code{x + 1},
+\code{abs(x)}, \code{sum(x)}, \code{mean(x)}, \code{max(x)}, \code{median(x)}, \code{quantile(x)})
+give plain numbers: a computed number has no label.
 
 \strong{Combining.} Two labelled columns combine to one with the union of
 their labels, and so does a \code{datakit_labelled} with a \code{haven_labelled}
-(one haven read, say) or a \code{dtaparser_labelled}, in either order; the
-result is a \code{datakit_labelled}. A code, or a letter, with different
-text in the two is an error; relabel first with \code{with_labels()}. The
-variable label and display format are the first ones found. A labelled
-column and plain numbers combine to a labelled column with the
-labelled side's labels, so \code{if_else(cond, x, 99)} keeps them. Those
-labels still describe the old codes: \code{case_when(x == 1 ~ 2, .default = x)} leaves code 2 with code 2's old label. Base \code{ifelse()} drops the
-class and labels; use \code{dplyr::if_else()}.
+(one haven read, say), in either order; the result is a
+\code{datakit_labelled}. A code, or a tagged NA, with different text in the
+two is an error; relabel first with \code{with_labels()}. The variable
+label and display format are the first ones found. A labelled column
+and plain numbers combine to a labelled column with the labelled
+side's labels, so \code{if_else(cond, x, 99)} keeps them. Those labels
+still describe the old codes: \code{case_when(x == 1 ~ 2, .default = x)}
+leaves code 2 with code 2's old label. Base \code{ifelse()} drops the class
+and labels; use \code{dplyr::if_else()}.
 
-\strong{Integer codes.} Codes stay integers until they meet a value an
-integer cannot hold, \code{.a} to \code{.z} or a fraction; then they become
-doubles, as Stata's \code{replace} promotes a byte to a double. So
-\code{x[x == 98] <- tagged_na("d")}, \code{if_else(x == 98, tagged_na("d"), x)}
-and \code{case_when(x == 98 ~ tagged_na("d"), .default = x)} all work on
-integer codes, with haven loaded or not.
+\strong{Integer codes.} Codes stay integers until they are given a value
+an integer cannot hold, a tagged NA or a fraction; then they become
+doubles. So \code{x[x == 98] <- tagged_na("d")}, \code{if_else(x == 98, tagged_na("d"), x)} and \code{case_when(x == 98 ~ tagged_na("d"), .default = x)} all work on integer codes, with haven loaded or not.
 
 \strong{Plain vectors.} \code{as.numeric(x)} and \code{vctrs::vec_data(x)} give the
-codes with no attributes, \code{.a} to \code{.z} kept; \code{unclass(x)} keeps
-\code{labels} and \code{label}. \code{as.integer(x)} is an error when \code{x} holds \code{.a}
-to \code{.z} or fractions. A label assigns its code, as in
-\code{x[i] <- "No"}, \code{if_else(cond, "No", x)} or \code{d[i, x] := "Refused"}; a
-string that labels no code, or two, is an error.
+codes with no attributes, tagged NAs kept; \code{unclass(x)} keeps
+\code{labels} and \code{label}. \code{as.integer(x)} is an error when \code{x} holds
+tagged NAs or fractions. A label assigns its code, as in \code{x[i] <- "No"}, \code{if_else(cond, "No", x)} or \code{d[i, x] := "Refused"}; a string
+that labels no code, or two, is an error.
 }
 \examples{
-x <- with_labels(c(1L, 0L, NA, 1L),
-                 c(No = 0, Yes = 1, tagged_na(c(Refused = "r"))),
+# Double codes, the usual kind:
+x <- with_labels(c(1, 0, NA, 1),
+                 c(No = 0, Yes = 1, Refused = tagged_na("r")),
                  label = "Wants a baby")
 x                   # 1 [Yes] 0 [No] NA 1 [Yes]
 x == "Yes"          # TRUE FALSE NA TRUE
-x[3] <- "Refused"   # the codes become doubles to hold .r
+x[3] <- "Refused"   # the third value becomes tagged_na("r")
 na_tag(x)           # NA NA "r" NA
 as.character(x)     # "Yes" "No" NA "Yes"
 
-y <- with_labels(c(0, tagged_na("d")), c(No = 0, tagged_na(c("Don't know" = "d"))))
-z <- vctrs::vec_c(x, y)
-attr(z, "labels")   # No = 0, Yes = 1, Don't know = NA, Refused = NA
+# Integer codes (note the L): the labels can still name a tagged NA,
+# and the codes become doubles when they are given one.
+y <- with_labels(c(1L, 0L, 1L), c(No = 0, Yes = 1, Refused = tagged_na("r")))
+typeof(y)           # "integer"
+y[2] <- "Refused"
+typeof(y)           # "double"
+
+# Combining two columns gives the union of their labels.
+z <- with_labels(c(0, tagged_na("d")), c(No = 0, "Don't know" = tagged_na("d")))
+names(attr(c(x, z), "labels"))   # "No" "Yes" "Don't know" "Refused"
 }

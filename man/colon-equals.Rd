@@ -16,21 +16,33 @@ lhs := rhs
 \code{d}, changed, invisibly.
 }
 \description{
-\code{d[i, name] := value} sets column \code{name} to \code{value} on the rows \code{i}
-selects, making the column if it is new, and changes \code{d} itself, as
-a do-file's \code{generate} and \verb{replace ... if} change the data in
-memory. \code{d[i, name, by = g] := value} computes \code{value} within groups,
-as \verb{bysort g:} does. Each line of a do-file stays one line of R.
+\code{d[i, name] := value} sets column \code{name} to \code{value} on the rows that
+\code{i} selects, makes the column if it is new, and changes \code{d} itself.
+\code{d[i, name, by = g] := value} computes \code{value} within each group of
+\code{g}. Each line of a do-file stays one line of R.
 }
 \details{
+The form comes from data.table, whose \code{DT[i, name := value, by = g]}
+gave \verb{:=} this use. R's parser reads \code{a := b} as a call to a function
+named \verb{:=} but R itself defines none, which leaves packages free to.
+Side by side:\tabular{lll}{
+   datakit \tab data.table \tab Stata \cr
+   \code{d[age > 35, older] := 1} \tab \code{d[age > 35, older := 1]} \tab \verb{generate older = 1 if age > 35 & !missing(age)} \cr
+   \code{d[, n, by = g] := .N} \tab \code{d[, n := .N, by = g]} \tab \verb{bysort g: generate n = _N} \cr
+   \code{d[x == 98, x] := 0} \tab \code{d[x == 98, x := 0]} \tab \verb{replace x = 0 if x == 98} \cr
+}
+
+
 On a data frame or tibble, R's rules apply:
 \itemize{
 \item \code{i} is evaluated among the columns. A logical \code{i} selects the rows
-where it is \code{TRUE}, so \code{NA} selects no row, as in data.table and
-\code{dplyr::filter()}; numbers are row numbers. Without \code{i}, every row.
-Missing values compare as \code{NA}, unlike in Stata, where they are
-larger than every number: \code{d[income > 3000, high] := 1} leaves out
-the rows whose income is missing.
+where it is \code{TRUE}; where it is \code{NA}, it selects no row, as in
+data.table and \code{dplyr::filter()}. Numbers are row numbers. Without
+\code{i}, every row. This differs from both base R and Stata. With \code{age = c(34, 36, NA)}, \code{age > 35} is \verb{FALSE TRUE NA} in R, and \verb{:=}
+changes only the second row. Base R's \code{d[d$age > 35, ]} gives a row
+of \code{NA}s for the third, so base R needs \code{age > 35 & !is.na(age)};
+in \verb{:=}, \code{!is.na(age)} is optional. In Stata a missing value is
+larger than every number, so \code{age > 35} picks the third row too.
 \item \code{value} is evaluated among the columns of the selected rows only (of
 each group, with \code{by}) and is recycled from length 1. \code{.N} is the
 number of rows it sees, so without \code{i},
@@ -44,17 +56,17 @@ storage: logical to integer to double. An integer column given
 whole numbers stays integer. Its attributes, such as \code{label} and
 \code{labels}, stay.
 \item A labelled column, one with a \code{labels} attribute (a
-\link{datakit_labelled}, haven's \code{haven_labelled},
-dtaparser's \code{dtaparser_labelled}, or a plain vector), keeps its class
-and attributes, and its codes widen as a plain column's do, so
-\code{.a} to \code{.z} or a fraction turn integer codes into doubles. A label
-assigns its code: \code{d[i, x] := "Refused"}; a string that labels no
-code, or two, is an error. A labelled value adds its labels to the
-column's; a code, or a letter, with two texts is an error. The
-column keeps its own variable label and display format. With \code{by},
-groups whose values carry different labels are joined by putting
-each group's values in its rows and merging their labels, so this
-works without haven or dtaparser loaded.
+\link{datakit_labelled}, haven's \code{haven_labelled}, or
+another class or a plain vector with that attribute), keeps its
+class and attributes, and its codes widen as a plain column's do,
+so a tagged NA (\code{\link[=tagged_na]{tagged_na()}}) or a fraction turns integer codes
+into doubles. A label assigns its code: \code{d[i, x] := "Refused"}; a
+string that labels no code, or two, is an error. A labelled value
+adds its labels to the column's; a code, or a tagged NA, with two
+texts is an error. The column keeps its own variable label and
+display format. With \code{by}, groups whose values carry different
+labels are joined by putting each group's values in its rows and
+merging their labels, so this works without haven loaded.
 \item A factor column takes labels: strings that are levels, or a factor,
 matched by label, never by its codes. A string that is not a level
 is an error, so a misspelt label cannot add a category; add a level
@@ -63,10 +75,11 @@ error too, since factor codes are not the file's codes. \code{NA} is
 allowed.
 \item Other columns, such as character or \code{Date}, take values vctrs can
 convert to their type.
-\item \code{by} names grouping columns: \code{by = g}, \code{by = c("g", "h")} or
-\code{by = .(g, h)}. \code{NA}, \code{NaN} and each of \code{.a} to \code{.z}
-(\code{\link[=tagged_na]{tagged_na()}}) are groups of their own, as \code{bysort} makes them. A
-\code{by} column cannot be changed.
+\item \code{by} gives the groups: a column (\code{by = g}), column names (\code{by = c("g", "h")}, or a variable holding them), or \code{.()} holding columns
+and expressions evaluated among the columns (\code{by = .(g, h)}, \code{by = .(g, missing_rank(g))}). The groups are R's, as \code{dplyr::group_by()}
+makes them: \code{NA} and every tagged NA are one group, and \code{NaN}
+another. Stata's \code{bysort} keeps each tagged NA apart; to do the
+same, group by \code{\link[=missing_rank]{missing_rank()}} as well: \code{by = .(g, missing_rank(g))}. A \code{by} column cannot be changed.
 \item A value of \code{NULL} drops the column (not with \code{i} or \code{by}).
 \item When \code{i} picks no rows, an existing column is left as it is and its
 value is not evaluated.
@@ -84,17 +97,17 @@ dtatools re-exports this \verb{:=} and gives its dibbles Stata's rules
 through \code{colon_equals()}, so the \verb{:=} is the same whichever of the two
 is attached last. rlang and data.table each export a \verb{:=} too, only to
 report misuse, and the package attached last is the one R finds:
-attach datakit after them, as in
-\verb{library(dplyr); library(datakit)}, or bind it
-with \code{`:=` <- datakit::`:=`}. Their own uses of \verb{:=}, such as
-data.table's \code{dt[, b := 1]} or dplyr's \code{mutate(d, !!nm := 1)}, keep
-working, as they read \verb{:=} without calling it.
+attach datakit after them, as in \verb{library(data.table); library(datakit)}, or bind it with \code{`:=` <- datakit::`:=`}. (dplyr
+does not export one.) Their own uses of \verb{:=}, such as data.table's
+\code{dt[, b := 1]} or dplyr's \code{mutate(d, !!nm := 1)}, keep working, as
+they read \verb{:=} without calling it.
 }
 \examples{
-d <- tibble::tibble(age = c(25L, 41L, NA, 37L), g = c(1, 1, 2, 2),
-                    region = factor(c("North", "South", "North", "East")))
+d <- data.frame(age = c(25L, 41L, NA, 37L), g = c(1, 1, 2, 2),
+                region = factor(c("North", "South", "North", "East")))
 d[age > 35, older] := TRUE            # NA age: not selected
 d[, n_in_g, by = g] := .N
+d[, n_by_age, by = .(age, missing_rank(age))] := .N
 d[age < 30, age] := age + 0.5         # age widens to double
 d[region == "East", region] := "South"
 d
