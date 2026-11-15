@@ -1,0 +1,36 @@
+Package: datakit
+Title: Grouped Assignment and Labelled Columns for Data Preparation
+Version: 0.0.9000
+Authors@R: person("Jonathan", "Bearak", role = c("aut", "cre"), email = "jonathan@bearak.net")
+Description: Data preparation in R. d[i, name, by = g] := value makes or
+    changes a column of a data frame or tibble for the rows i, within
+    groups g, as one line of a do-file does. Columns with value labels
+    keep them, and keep tagged NAs (R's form of Stata's extended
+    missing values .a to .z) without haven loaded: their class puts
+    datakit's rules first and haven's class second, so integer codes
+    become doubles when they must hold a tagged NA or a fraction, and
+    haven's functions still read the columns.
+License: GPL-3
+URL: https://github.com/jbearak/datakit
+BugReports: https://github.com/jbearak/datakit/issues
+Depends: R (>= 4.2)
+Imports:
+    rlang,
+    stats,
+    vctrs
+Suggests:
+    bit64,
+    dplyr (>= 1.1.0),
+    dtaparser,
+    haven,
+    RcppTOML,
+    readstata13,
+    survey,
+    testthat (>= 3.0.0),
+    tibble,
+    tidyr
+Additional_repositories: https://jbearak.github.io/dta-parser
+Encoding: UTF-8
+Config/testthat/edition: 3
+Config/roxygen2/version: 8.1.1
+Roxygen: list(markdown = TRUE)
