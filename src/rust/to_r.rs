@@ -390,14 +390,23 @@ pub fn read(file: &File, selected: &[usize], window: std::ops::Range<u64>, optio
     let each =
         |at: usize, file_row: u64, places: &[usize], arrays: &[ArrayRef]| -> Result<Vec<Later>, (usize, String)> {
             let mut later = Vec::new();
+            // An error old datakit found after the read waits for the
+            // batch's other columns, which may hold one found during it.
+            let mut after: Option<(usize, String)> = None;
             for (&k, a) in places.iter().zip(arrays) {
                 let s = Slice { ptr: slices[k].ptr, len: rows };
                 let c = Convert { name: names[k], at, file_row, n: a.len(), truncate };
-                let failed = |e: String| match e.strip_prefix(LATE) {
-                    Some(m) => (LATE_KEY + k, m.to_string()),
-                    None => (k, e),
+                let done = match c.run(&kinds[k], a, s, &level_maps[k]) {
+                    Ok(done) => done,
+                    Err(e) => match e.strip_prefix(LATE) {
+                        Some(m) => {
+                            after.get_or_insert((LATE_KEY + k, m.to_string()));
+                            continue;
+                        }
+                        None => return Err((k, e)),
+                    },
                 };
-                match c.run(&kinds[k], a, s, &level_maps[k]).map_err(failed)? {
+                match done {
                     Done::Later => later.push((k, at, a.clone())),
                     Done::BadLevel(row, v) => {
                         let mut b = bad_levels.lock().unwrap_or_else(|e| e.into_inner());
@@ -408,7 +417,10 @@ pub fn read(file: &File, selected: &[usize], window: std::ops::Range<u64>, optio
                     Done::Ok => {}
                 }
             }
-            Ok(later)
+            match after {
+                Some(e) => Err(e),
+                None => Ok(later),
+            }
         };
     // Text is made on this thread while the others decode; a factor whose
     // levels are the rows' values waits for its rows in order.
