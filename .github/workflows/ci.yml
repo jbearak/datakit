@@ -36,6 +36,9 @@ jobs:
         with:
           r-version: release
           use-public-rspm: true
+          # So that pak, in setup-r-dependencies, finds dtaparser (a
+          # Suggests) there.
+          extra-repositories: https://jbearak.github.io/dta-parser
       # dtaparser, for the round-trip test, is not on CRAN: install its
       # binary from dta-parser's package repository, so it is not built
       # from source (that needs Rust).
